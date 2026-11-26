@@ -1,73 +1,126 @@
+#!/bin/bash
 # Constants
 BUILD_ROOT="./build"
 TEMP_PATH="./temp"
 GEN_PATH="./gen"
+# Derived HiDPI source trees live under build/ so the repo stays small.
+ASSET_ROOT="./build/.assets"
 
-HMAR_BUTTON_FG=11
-VMAR_BUTTON_FG=14
-VMAR_BUTTON_FG_INACTIVE=${VMAR_BUTTON_FG}
+# Layout of the 1x button artwork. Every value is scaled by $SCALE into the
+# HMAR_BUTTON_* / VMAR_BUTTON_* working variables.
+BASE_HMAR_BUTTON_FG=11
+BASE_VMAR_BUTTON_FG=14
 
-HMAR_BUTTON_BG=4
-VMAR_BUTTON_BG=7
+BASE_HMAR_BUTTON_BG=4
+BASE_VMAR_BUTTON_BG=7
+
+VALID_VARIANTS="dark light dark-hdpi light-hdpi dark-xhdpi light-xhdpi"
 
 main() {
-    python generate_borders.py
-
+    BUILD_FAILED=0
     if [ $# -eq 0 ]
     then
         echo "Building all variants"
-        echo "Building dark theme"
-        build_dark
-        echo "Building light theme"
-        build_light
-    elif [ $1 == "dark" ]
-    then
-        echo "Building dark theme"
-        build_dark
-    elif [ $1 == "light" ]
-    then
-        echo "Building light theme"
-        build_light
+        for v in ${VALID_VARIANTS}; do
+            build_variant "${v}"
+        done
     else
-        echo "Error: invalid variant: $1"
-        echo "Valid variants are 'dark' and 'light'"
+        for v in "$@"; do
+            build_variant "${v}"
+        done
+    fi
+    return ${BUILD_FAILED}
+}
+
+build_variant() {
+    case "$1" in
+        dark)
+            VARIANT="dark"; SCALE="1"; SUFFIX=""
+            ;;
+        light)
+            VARIANT="light"; SCALE="1"; SUFFIX=""
+            ;;
+        dark-hdpi)
+            VARIANT="dark"; SCALE="1.5"; SUFFIX="-hdpi"
+            ;;
+        light-hdpi)
+            VARIANT="light"; SCALE="1.5"; SUFFIX="-hdpi"
+            ;;
+        dark-xhdpi)
+            VARIANT="dark"; SCALE="2"; SUFFIX="-xhdpi"
+            ;;
+        light-xhdpi)
+            VARIANT="light"; SCALE="2"; SUFFIX="-xhdpi"
+            ;;
+        *)
+            echo "Error: invalid variant: $1"
+            echo "Valid variants are: ${VALID_VARIANTS}"
+            return 1
+            ;;
+    esac
+    echo "Building ${VARIANT}${SUFFIX} theme"
+    if ! build; then
+        echo "Error: failed to build ${VARIANT}${SUFFIX}" >&2
+        BUILD_FAILED=1
     fi
 }
 
-build_dark() {
-    VARIANT="dark"
-    build
+# Multiply a 1x pixel value by $SCALE, rounding half up.
+scale_px() {
+    awk -v v="$1" -v s="${SCALE}" 'BEGIN { printf "%d", v * s + 0.5 }'
 }
 
-build_light() {
-    VARIANT="light"
-    build
+# The 1x variant reuses src/ directly; HiDPI variants get their assets
+# rebuilt from the same 1x sources into build/.assets/.
+prepare_assets() {
+    if [ "${SCALE}" == "1" ]
+    then
+        SRC_PATH="./src"
+        GEN_SRC="${GEN_PATH}"
+        python3 generate_borders.py --dest "${GEN_SRC}" || exit 1
+    else
+        SRC_PATH="${ASSET_ROOT}/src${SUFFIX}"
+        GEN_SRC="${ASSET_ROOT}/gen${SUFFIX}"
+        mkdir -p "${ASSET_ROOT}"
+        python3 generate_hidpi.py "${SCALE}" "./src" "${SRC_PATH}" || exit 1
+        python3 generate_borders.py --scale "${SCALE}" --dest "${GEN_SRC}" || exit 1
+    fi
 }
 
 set_path_variables() {
-    BUILD_PATH="${BUILD_ROOT}/Xfwaita4-${VARIANT}/xfwm4"
-    THEMERC_SRC="src/${VARIANT}_themerc"
+    BUILD_PATH="${BUILD_ROOT}/Xfwaita4-${VARIANT}${SUFFIX}/xfwm4"
+    THEMERC_SRC="${SRC_PATH}/${VARIANT}_themerc"
 
-    ACTIVE_TITLE_SRC="src/${VARIANT}_active_title.png"
-    ACTIVE_BUTTON_DEFAULT_BG_SRC="src/${VARIANT}_active_button_default_bg.png"
-    ACTIVE_CLOSE_SRC="src/${VARIANT}_active_button_close_fg.png"
-    ACTIVE_MAXIMIZE_SRC="src/${VARIANT}_active_button_maximize_fg.png"
-    ACTIVE_MINIMIZE_SRC="src/${VARIANT}_active_button_minimize_fg.png"
-    ACTIVE_UNMAXIMIZE_SRC="src/${VARIANT}_active_button_unmaximize_fg.png"
-    ACTIVE_TOPRIGHT_SRC="src/${VARIANT}_active_topright.png"
-    ACTIVE_BUTTON_HOVER_BG_SRC="src/${VARIANT}_active_button_hover_bg.png"
-    ACTIVE_BUTTON_PRESSED_BG_SRC="src/${VARIANT}_active_button_pressed_bg.png"
-    
-    INACTIVE_TITLE_SRC="src/${VARIANT}_inactive_title.png"
-    INACTIVE_BUTTON_DEFAULT_BG_SRC="src/${VARIANT}_inactive_button_default_bg.png"
-    INACTIVE_CLOSE_SRC="src/${VARIANT}_inactive_button_close_fg.png"
-    INACTIVE_MAXIMIZE_SRC="src/${VARIANT}_inactive_button_maximize_fg.png"
-    INACTIVE_MINIMIZE_SRC="src/${VARIANT}_inactive_button_minimize_fg.png"
-    INACTIVE_UNMAXIMIZE_SRC="src/${VARIANT}_inactive_button_unmaximize_fg.png"
-    INACTIVE_TOPRIGHT_SRC="src/${VARIANT}_inactive_topright.png"
+    ACTIVE_TITLE_SRC="${SRC_PATH}/${VARIANT}_active_title.png"
+    ACTIVE_BUTTON_DEFAULT_BG_SRC="${SRC_PATH}/${VARIANT}_active_button_default_bg.png"
+    ACTIVE_CLOSE_SRC="${SRC_PATH}/${VARIANT}_active_button_close_fg.png"
+    ACTIVE_MAXIMIZE_SRC="${SRC_PATH}/${VARIANT}_active_button_maximize_fg.png"
+    ACTIVE_MINIMIZE_SRC="${SRC_PATH}/${VARIANT}_active_button_minimize_fg.png"
+    ACTIVE_UNMAXIMIZE_SRC="${SRC_PATH}/${VARIANT}_active_button_unmaximize_fg.png"
+    ACTIVE_TOPRIGHT_SRC="${SRC_PATH}/${VARIANT}_active_topright.png"
+    ACTIVE_BUTTON_HOVER_BG_SRC="${SRC_PATH}/${VARIANT}_active_button_hover_bg.png"
+    ACTIVE_BUTTON_PRESSED_BG_SRC="${SRC_PATH}/${VARIANT}_active_button_pressed_bg.png"
+
+    INACTIVE_TITLE_SRC="${SRC_PATH}/${VARIANT}_inactive_title.png"
+    INACTIVE_BUTTON_DEFAULT_BG_SRC="${SRC_PATH}/${VARIANT}_inactive_button_default_bg.png"
+    INACTIVE_CLOSE_SRC="${SRC_PATH}/${VARIANT}_inactive_button_close_fg.png"
+    INACTIVE_MAXIMIZE_SRC="${SRC_PATH}/${VARIANT}_inactive_button_maximize_fg.png"
+    INACTIVE_MINIMIZE_SRC="${SRC_PATH}/${VARIANT}_inactive_button_minimize_fg.png"
+    INACTIVE_UNMAXIMIZE_SRC="${SRC_PATH}/${VARIANT}_inactive_button_unmaximize_fg.png"
+    INACTIVE_TOPRIGHT_SRC="${SRC_PATH}/${VARIANT}_inactive_topright.png"
+
+    # Scaled layout offsets
+    HMAR_BUTTON_FG=$(scale_px ${BASE_HMAR_BUTTON_FG})
+    VMAR_BUTTON_FG=$(scale_px ${BASE_VMAR_BUTTON_FG})
+    VMAR_BUTTON_FG_INACTIVE=${VMAR_BUTTON_FG}
+    HMAR_BUTTON_BG=$(scale_px ${BASE_HMAR_BUTTON_BG})
+    VMAR_BUTTON_BG=$(scale_px ${BASE_VMAR_BUTTON_BG})
 }
 
 build() {
+    # Prepare the 1x or HiDPI asset tree
+    prepare_assets
+
     # Set path variables
     set_path_variables
 
@@ -180,33 +233,33 @@ build() {
     magick -define png:color-type=6 ${INACTIVE_TOPRIGHT_SRC} -flop ${TEMP_PATH}/top-left-inactive.png
 
     # Bottom window border
-    cp ${GEN_PATH}/${VARIANT}_active_bottom.png ${TEMP_PATH}/bottom-active.png
-    cp ${GEN_PATH}/${VARIANT}_inactive_bottom.png ${TEMP_PATH}/bottom-inactive.png
+    cp ${GEN_SRC}/${VARIANT}_active_bottom.png ${TEMP_PATH}/bottom-active.png
+    cp ${GEN_SRC}/${VARIANT}_inactive_bottom.png ${TEMP_PATH}/bottom-inactive.png
 
     # Right window border
-    cp ${GEN_PATH}/${VARIANT}_active_right.png ${TEMP_PATH}/right-active.png
-    cp ${GEN_PATH}/${VARIANT}_inactive_right.png ${TEMP_PATH}/right-inactive.png
+    cp ${GEN_SRC}/${VARIANT}_active_right.png ${TEMP_PATH}/right-active.png
+    cp ${GEN_SRC}/${VARIANT}_inactive_right.png ${TEMP_PATH}/right-inactive.png
 
     # Left window border
-    cp ${GEN_PATH}/${VARIANT}_active_left.png ${TEMP_PATH}/left-active.png
-    cp ${GEN_PATH}/${VARIANT}_inactive_left.png ${TEMP_PATH}/left-inactive.png
+    cp ${GEN_SRC}/${VARIANT}_active_left.png ${TEMP_PATH}/left-active.png
+    cp ${GEN_SRC}/${VARIANT}_inactive_left.png ${TEMP_PATH}/left-inactive.png
 
     # Bottom right window border
-    cp ${GEN_PATH}/${VARIANT}_active_bottom_right.png ${TEMP_PATH}/bottom-right-active.png
-    cp ${GEN_PATH}/${VARIANT}_inactive_bottom_right.png ${TEMP_PATH}/bottom-right-inactive.png
+    cp ${GEN_SRC}/${VARIANT}_active_bottom_right.png ${TEMP_PATH}/bottom-right-active.png
+    cp ${GEN_SRC}/${VARIANT}_inactive_bottom_right.png ${TEMP_PATH}/bottom-right-inactive.png
 
     # Bottom left window border
-    cp ${GEN_PATH}/${VARIANT}_active_bottom_left.png ${TEMP_PATH}/bottom-left-active.png
-    cp ${GEN_PATH}/${VARIANT}_inactive_bottom_left.png ${TEMP_PATH}/bottom-left-inactive.png
+    cp ${GEN_SRC}/${VARIANT}_active_bottom_left.png ${TEMP_PATH}/bottom-left-active.png
+    cp ${GEN_SRC}/${VARIANT}_inactive_bottom_left.png ${TEMP_PATH}/bottom-left-inactive.png
 
     # Transparent buttons
-    cp src/transparent.png ${TEMP_PATH}/transparent.png
+    cp ${SRC_PATH}/transparent.png ${TEMP_PATH}/transparent.png
 
     # Convert to xpm
     for fpath in ${TEMP_PATH}/*.png; do
         iname=${fpath##*/}
         oname=$(echo ${iname} | sed 's/.png/.xpm/')
-        python img2xpm.py ${TEMP_PATH}/${iname} ${BUILD_PATH}/${oname}
+        python3 img2xpm.py ${TEMP_PATH}/${iname} ${BUILD_PATH}/${oname}
     done
 
     # Rename titles
@@ -238,7 +291,15 @@ build() {
 
     # Get rid of temp folder
     if [ -d ${TEMP_PATH} ]; then rm -rf ${TEMP_PATH}; fi;
+
+    # A partial build must never look like a success: the next install would
+    # copy the half-written theme and exit 0.
+    local produced
+    produced=$(find ${BUILD_PATH} -maxdepth 1 -type f | wc -l)
+    if [ "${produced}" -ne 53 ]; then
+        echo "Error: ${BUILD_PATH} has ${produced} files, expected 53" >&2
+        return 1
+    fi
 }
 
-main $1
-
+main "$@"

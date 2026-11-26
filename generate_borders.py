@@ -1,5 +1,6 @@
 from PIL import Image
 import os
+import sys
 
 DARK = 0
 LIGHT = 1
@@ -21,29 +22,59 @@ LIGHT_BORDER_WIDTH = 5
 
 CORNER_SPAN = 16
 
+def border_width(variant, scale):
+    base = DARK_BORDER_WIDTH if (variant == DARK) else LIGHT_BORDER_WIDTH
+    return max(1, round(base * scale))
+
+def border_px(scale):
+    return max(1, round(1 * scale))
+
+def corner_span(scale):
+    return max(4, round(CORNER_SPAN * scale))
+
+def parse_args():
+    """--scale <factor> and --dest <dir>, both optional so the plain
+    no-argument invocation keeps generating the 1x borders into gen/."""
+    scale = 1.0
+    dest = "gen/"
+    args = sys.argv[1:]
+    i = 0
+    while i < len(args):
+        if args[i] == "--scale" and i + 1 < len(args):
+            scale = float(args[i + 1])
+            i += 2
+        elif args[i] == "--dest" and i + 1 < len(args):
+            dest = args[i + 1]
+            i += 2
+        else:
+            i += 1
+    return scale, dest
+
 def main():
-    generate_and_save(DARK)
-    generate_and_save(LIGHT)
+    scale, dest = parse_args()
+    generate_and_save(DARK, scale, dest)
+    generate_and_save(LIGHT, scale, dest)
 
-def generate_and_save(variant):
+def generate_and_save(variant, scale=1.0, dest="gen/"):
     # Generate
-    active_bottom = generate_bottom(variant, ACTIVE)
-    inactive_bottom = generate_bottom(variant, INACTIVE)
+    active_bottom = generate_bottom(variant, ACTIVE, scale)
+    inactive_bottom = generate_bottom(variant, INACTIVE, scale)
 
-    active_bottom_right = generate_bottom_right(variant, ACTIVE)
-    inactive_bottom_right = generate_bottom_right(variant, INACTIVE)
+    active_bottom_right = generate_bottom_right(variant, ACTIVE, scale)
+    inactive_bottom_right = generate_bottom_right(variant, INACTIVE, scale)
 
     active_bottom_left = flip_horizontally(active_bottom_right)
     inactive_bottom_left = flip_horizontally(inactive_bottom_right)
 
-    active_right = generate_right(variant, ACTIVE)
-    inactive_right = generate_right(variant, INACTIVE)
+    active_right = generate_right(variant, ACTIVE, scale)
+    inactive_right = generate_right(variant, INACTIVE, scale)
 
     active_left = flip_horizontally(active_right)
     inactive_left = flip_horizontally(inactive_right)
 
     # Save
-    dest = "gen/"
+    if dest and not dest.endswith("/"):
+        dest = dest + "/"
     os.makedirs(dest, exist_ok=True)
 
     variant_str = "dark"
@@ -74,76 +105,47 @@ def save_image(pixels, fpath):
             image_pixels[col, row] = pixels[row][col]
     image.save(fpath, "PNG")
 
-def generate_bottom(variant, mode):
-    width = DARK_BORDER_WIDTH if (variant == DARK) else LIGHT_BORDER_WIDTH
-    pixels = []
+def colors_for(variant, mode):
     if (variant == DARK):
         if (mode == ACTIVE):
-            pixels = [[DARK_ACTIVE_PADDING] for row in range(width-1)]
-            pixels.append([DARK_ACTIVE_BORDER])
+            return DARK_ACTIVE_BORDER, DARK_ACTIVE_PADDING
         else: # inactive
-            pixels = [[DARK_INACTIVE_PADDING] for row in range(width-1)]
-            pixels.append([DARK_INACTIVE_BORDER])
+            return DARK_INACTIVE_BORDER, DARK_INACTIVE_PADDING
     else: # light
         if (mode == ACTIVE):
-            pixels = [[LIGHT_ACTIVE_PADDING] for row in range(width-1)]
-            pixels.append([LIGHT_ACTIVE_BORDER])
+            return LIGHT_ACTIVE_BORDER, LIGHT_ACTIVE_PADDING
         else: # inactive
-            pixels = [[LIGHT_INACTIVE_PADDING]  for row in range(width-1)]
-            pixels.append([LIGHT_INACTIVE_BORDER])
-    return pixels
+            return LIGHT_INACTIVE_BORDER, LIGHT_INACTIVE_PADDING
 
-def generate_bottom_right(variant, mode):
-    width = DARK_BORDER_WIDTH if (variant == DARK) else LIGHT_BORDER_WIDTH
-    
-    if (variant == DARK):
-        if (mode == ACTIVE):
-            border = DARK_ACTIVE_BORDER
-            padding = DARK_ACTIVE_PADDING
-        else: # inactive
-            border = DARK_INACTIVE_BORDER
-            padding = DARK_INACTIVE_PADDING
-    else: # light
-        if (mode == ACTIVE):
-            border = LIGHT_ACTIVE_BORDER
-            padding = LIGHT_ACTIVE_PADDING
-        else: # inactive
-            border = LIGHT_INACTIVE_BORDER
-            padding = LIGHT_INACTIVE_PADDING
+def generate_bottom(variant, mode, scale=1.0):
+    width = border_width(variant, scale)
+    border, padding = colors_for(variant, mode)
+    edge = min(border_px(scale), width)
+    return [[padding] for row in range(width - edge)] + [[border] for row in range(edge)]
 
-    pixels = [[(0,0,0,0) for col in range(CORNER_SPAN)] for row in range(CORNER_SPAN)]
-    for row in range(CORNER_SPAN):
-        for col in range(CORNER_SPAN):
-            if (col == CORNER_SPAN-1):
+def generate_bottom_right(variant, mode, scale=1.0):
+    width = border_width(variant, scale)
+    span = corner_span(scale)
+    border, padding = colors_for(variant, mode)
+    edge = min(border_px(scale), span)
+    pad = min(width, span)
+
+    pixels = [[(0,0,0,0) for col in range(span)] for row in range(span)]
+    for row in range(span):
+        for col in range(span):
+            if (col >= span - edge) or (row >= span - edge):
                 pixels[row][col] = border
-            elif (row == (CORNER_SPAN-1)):
-                pixels[row][col] = border
-            elif (col > (CORNER_SPAN-DARK_BORDER_WIDTH-1)):
-                pixels[row][col] = padding
-            elif (row > (CORNER_SPAN-DARK_BORDER_WIDTH-1)):
+            elif (col >= span - pad) or (row >= span - pad):
                 pixels[row][col] = padding
             else:
                 pass # leave at transparent
     return pixels
 
-def generate_right(variant, mode):
-    width = DARK_BORDER_WIDTH if (variant == DARK) else LIGHT_BORDER_WIDTH
-    pixels = []
-    if (variant == DARK):
-        if (mode == ACTIVE):
-            pixels = [[DARK_ACTIVE_PADDING for row in range(width-1)]]
-            pixels[0].append(DARK_ACTIVE_BORDER)
-        else: # inactive
-            pixels = [[DARK_INACTIVE_PADDING for row in range(width-1)]]
-            pixels[0].append(DARK_INACTIVE_BORDER)
-    else: # light
-        if (mode == ACTIVE):
-            pixels = [[LIGHT_ACTIVE_PADDING for row in range(width-1)]]
-            pixels[0].append(LIGHT_ACTIVE_BORDER)
-        else: # inactive
-            pixels = [[LIGHT_INACTIVE_PADDING for row in range(width-1)]]
-            pixels[0].append(LIGHT_INACTIVE_BORDER)
-    return pixels
+def generate_right(variant, mode, scale=1.0):
+    width = border_width(variant, scale)
+    border, padding = colors_for(variant, mode)
+    edge = min(border_px(scale), width)
+    return [[padding for col in range(width - edge)] + [border for col in range(edge)]]
 
 def flip_horizontally(original_array):
     rows = len(original_array)

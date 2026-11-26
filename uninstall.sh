@@ -1,14 +1,13 @@
-BASE_DARK="${HOME}/.themes/Xfwaita4-dark"
-if [ -d ${BASE_DARK} ]
-then
-    echo "Uninstalling dark theme"
-    rm -rf ${BASE_DARK}
-fi
+#!/bin/bash
+ROOTDIR="${HOME}/.themes"
 
+VALID_VARIANTS="dark light dark-hdpi light-hdpi dark-xhdpi light-xhdpi"
 
-BASE_LIGHT="${HOME}/.themes/Xfwaita4-light"
-if [ -d ${BASE_LIGHT} ]
-then
-    echo "Uninstalling light theme"
-    rm -rf ${BASE_LIGHT}
-fi
+for v in ${VALID_VARIANTS}; do
+    target="${ROOTDIR}/Xfwaita4-${v}"
+    if [ -d "${target}" ]
+    then
+        echo "Uninstalling Xfwaita4-${v}"
+        rm -rf "${target}"
+    fi
+done

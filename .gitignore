@@ -1,0 +1,16 @@
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Scratch directory build.sh creates while compositing buttons. It removes
+# it on success, but an interrupted build leaves it behind.
+/temp/
+
+# HiDPI artwork derived from src/ by generate_hidpi.py. build.sh regenerates
+# it on every run, so it never belongs in the repository (~460 KB).
+build/.assets/
+
+# NOTE: gen/ and build/Xfwaita4-*/ are tracked on purpose. The build output
+# ships with the repo so `install.sh` works without running `build.sh` first;
+# that is what the README promises. Do not add them here without dropping
+# that promise as well.
