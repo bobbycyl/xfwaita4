@@ -70,19 +70,20 @@ scale_px() {
     awk -v v="$1" -v s="${SCALE}" 'BEGIN { printf "%d", v * s + 0.5 }'
 }
 
-# The 1x variant reuses src/ directly; HiDPI variants get their assets
-# rebuilt from the same 1x sources into build/.assets/.
+# Every variant runs its artwork through generate_hidpi.py, 1x included.
+# At 1x that script copies src/ through untouched except for the top corners,
+# which it redraws so they match the bottom corners generated below -- the
+# hand-drawn arc in the artwork is a pixel off the shared radius.
 prepare_assets() {
+    SRC_PATH="${ASSET_ROOT}/src${SUFFIX}"
+    mkdir -p "${ASSET_ROOT}"
+    python3 generate_hidpi.py "${SCALE}" "./src" "${SRC_PATH}" || exit 1
     if [ "${SCALE}" == "1" ]
     then
-        SRC_PATH="./src"
         GEN_SRC="${GEN_PATH}"
         python3 generate_borders.py --dest "${GEN_SRC}" || exit 1
     else
-        SRC_PATH="${ASSET_ROOT}/src${SUFFIX}"
         GEN_SRC="${ASSET_ROOT}/gen${SUFFIX}"
-        mkdir -p "${ASSET_ROOT}"
-        python3 generate_hidpi.py "${SCALE}" "./src" "${SRC_PATH}" || exit 1
         python3 generate_borders.py --scale "${SCALE}" --dest "${GEN_SRC}" || exit 1
     fi
 }

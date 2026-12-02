@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Derive HiDPI asset sets from the 1x sources in src/.
+"""Render the theme's artwork at a chosen scale from the 1x design in src/.
 
-The 1x sources are all flat-colour geometry -- solid title bands,
-rounded-rectangle button backgrounds and 8x8 glyphs -- with their
-anti-aliasing baked into RGB values. Resampling them only smears those
-edges, so each asset is instead rebuilt from its geometry and rasterised
-with 8x supersampling before being reduced to the target size.
+The 1x design is flat-colour geometry -- solid title bands, rounded-rectangle
+button backgrounds and 8x8 glyphs -- with its anti-aliasing baked into RGB
+values. Resampling it only smears those edges, so at 1.5x and 2x each asset is
+redrawn from the metrics in geometry.py and rasterised with 8x supersampling.
+At 1x the design is reused as it is, apart from the top corners, which are
+redrawn to match the bottom corners generate_borders.py produces.
 
 One constraint drives the colour handling: img2xpm.py maps every pixel
 with alpha < 127 to "None", so the XPM output cannot carry partial
 transparency. Edge coverage is therefore baked into RGB against the
 colour that sits underneath (the title band under a button background,
-the button background under a glyph), which is what the original 1x
-assets do as well.
+the button background under a glyph), which is what the 1x artwork does
+as well.
 
 Usage: generate_hidpi.py <scale> <src_dir> <dest_dir>
 """
@@ -24,14 +25,10 @@ import shutil
 
 from PIL import Image, ImageDraw
 
+from geometry import (BUTTON_RADIUS, EDGE_WIDTH, GLYPH_STROKE,
+                      WINDOW_CORNER_RADIUS, at_scale)
+
 SS = 8                 # supersampling factor for rebuilt shapes
-# Integer radii keep the corner proportions identical at every scale once
-# the product is rounded: 10/22, 15/33 and 20/44 are all the same shape.
-BG_RADIUS = 10         # button background corner radius, in 1x px
-# Fitted from the source arc, which is ~7 rows tall on a 12 px wide corner.
-# 9.5/12, 14.25/18 and 19/24 are within 2% of each other.
-CORNER_RADIUS = 9.5    # window corner radius, in 1x px
-GLYPH_STROKE = 2.0     # maximize/unmaximize frame thickness, in 1x px
 # Gradients are quantised to this many levels so img2xpm.py stays on its
 # one-character colour codes (62 max).
 LEVELS = 32
@@ -108,7 +105,7 @@ def title_band_color(im):
 def rebuild_bg(im, scale, beneath):
     nw, nh = size_at(im, scale)
     color = dominant(im)
-    r = BG_RADIUS * (nw / im.width)
+    r = at_scale(BUTTON_RADIUS, scale)
 
     def painter(d, ss):
         d.rounded_rectangle([0, 0, nw * ss - 1, nh * ss - 1],
@@ -118,20 +115,22 @@ def rebuild_bg(im, scale, beneath):
 
 
 def rebuild_corner(im, scale):
-    """Window top-right corner: a rectangle whose top-right corner is
-    rounded, skinned with an edge ring and a darker band along the bottom.
+    """Top-right corner of a window: a rectangle with its top-right corner
+    rounded, wearing the edge colour in a 1 px ring and the titlebar's darker
+    band along the bottom.
 
-    The left side joins the tiled title artwork, so it must not be inset --
-    the source corner is fill-coloured there, not edge-coloured."""
+    The left edge is left un-inset because it butts against the tiled title
+    artwork; drawing an edge there would put a seam through the middle of the
+    titlebar."""
     nw, nh = size_at(im, scale)
     fill = im.getpixel((0, im.height // 2))
     edge = im.getpixel((im.width - 1, im.height // 2))
     top = im.getpixel((0, 0))
     bottom = im.getpixel((0, im.height - 1))
-    rr = round(CORNER_RADIUS * (nw / im.width))
-    # The edge ring and the bottom band follow the scale, matching
-    # border_px() in generate_borders.py so the frame stays an even width.
-    inset = max(1, round(1 * scale))
+    rr = at_scale(WINDOW_CORNER_RADIUS, scale)
+    # The ring and the bottom band follow the same scale as the frame in
+    # generate_borders.py, so the frame stays an even width all the way round.
+    inset = max(1, at_scale(EDGE_WIDTH, scale))
 
     def shape(d, ss, depth):
         i = round(depth * ss)
@@ -229,7 +228,7 @@ def rebuild_glyph(im, scale, kind, beneath):
                          round(b[2] * ss) - 1, round(b[3] * ss) - 1],
                         fill=255)
     else:
-        stroke = max(1, round(GLYPH_STROKE * sx))
+        stroke = max(1, at_scale(GLYPH_STROKE, scale))
 
         def painter(d, ss):
             x0, y0 = round(b[0] * ss), round(b[1] * ss)
@@ -331,8 +330,19 @@ def main():
 
     if scale == 1.0:
         for name in names:
-            shutil.copy(os.path.join(args.src, name),
-                        os.path.join(args.dest, name))
+            match = ASSET_RE.match(name)
+            kind = classify(match.group("rest"))[0] if match else None
+            if kind == "corner":
+                # The one asset that has to agree with a tile this script
+                # never sees: the bottom corners drawn by generate_borders.py.
+                # Both read WINDOW_CORNER_RADIUS, but copying the 1x artwork
+                # would keep its hand-drawn arc and leave the window a pixel
+                # rounder on top than underneath.
+                im = Image.open(os.path.join(args.src, name)).convert("RGBA")
+                rebuild_corner(im, scale).save(os.path.join(args.dest, name), "PNG")
+            else:
+                shutil.copy(os.path.join(args.src, name),
+                            os.path.join(args.dest, name))
     else:
         for name in names:
             path = os.path.join(args.src, name)

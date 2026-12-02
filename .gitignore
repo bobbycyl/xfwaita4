@@ -6,6 +6,10 @@ __pycache__/
 # it on success, but an interrupted build leaves it behind.
 /temp/
 
+# Local validation work -- screenshots, generated samples, measurement
+# scripts. Nothing in here ships with the theme.
+/verify/
+
 # HiDPI artwork derived from src/ by generate_hidpi.py. build.sh regenerates
 # it on every run, so it never belongs in the repository (~460 KB).
 build/.assets/
