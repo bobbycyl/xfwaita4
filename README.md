@@ -34,19 +34,23 @@ Menu, stick, and shade buttons are represented as completely transparent images,
 
 ### Design metrics
 
-Every measurement the theme is drawn from lives in `geometry.py`, in 1x pixels: the window corner radius, the button radius, the glyph stroke, the frame thickness and the size of a corner tile. `generate_borders.py` and `generate_hidpi.py` both import from there.
+Every measurement the theme is drawn from lives in `geometry.py`, in 1x pixels: the radius of each pair of window corners, the button radius, the glyph stroke, the frame thickness and the size of a corner tile. `generate_borders.py` and `generate_hidpi.py` both import from there.
 
-They are shared rather than duplicated because two generators draw the same window. The bottom corners come out of `generate_borders.py` and the top corners out of `generate_hidpi.py`, and nothing in the build compares the two — a radius written down twice stays in sync only for as long as someone remembers to update both. One definition per metric removes the question.
+The metrics are shared rather than duplicated because two generators draw the same window: the bottom corners come out of `generate_borders.py`, the top corners out of `generate_hidpi.py`, and the frame width has to agree with the edge ring the titlebar artwork carries. One definition per metric means a change lands on both sides at once.
 
-The metrics are whole pixels so that 1x, 1.5x and 2x are the same shape: a 10 px radius renders as 10, 15 and 20 device pixels. A fractional radius has to be rounded at 1x and 1.5x, and two generators rounding the same fraction on their own is how a window ends up with a rounder top than bottom.
+They are whole pixels so that 1x, 1.5x and 2x are the same shape: a 10 px radius renders as 10, 15 and 20 device pixels. A fractional radius has to be rounded at 1x and 1.5x, and whoever rounds it gets to decide which way the corner leans.
 
-At 1x the theme reuses the artwork in `src/` as it is, with one exception: the top corners are redrawn. They are the only asset that has to agree with a tile `generate_hidpi.py` never produces — the bottom corners come from `generate_borders.py` — and the arc in the 1x artwork sits a pixel off that shared radius.
+At 1x the theme reuses the artwork in `src/` as it is, with one exception: the top corners are redrawn so the arc is the same shape at every scale. The arc in the 1x artwork sits a pixel off `TOP_CORNER_RADIUS` — close enough to look right on its own, far enough to change curvature noticeably between variants.
 
-### Rounded window corners
+### Window corners
 
-All four corners are rounded with the same radius, so a window matches libadwaita's look rather than only being rounded along the titlebar. The radius is `WINDOW_CORNER_RADIUS` in `geometry.py` — 10 px at 1x, which renders as 15 px at 1.5x and 20 px at 2x. Xfwm4 applies the frame shape to the client window, so the client area is clipped to the arc as well.
+GTK3's Adwaita rounds the top of a window and leaves the bottom square, and this theme follows it. A window rests on a dock or a screen edge far more often than it floats, so rounding all four corners puts a stray arc where the window meets something else. `TOP_CORNER_RADIUS` in `geometry.py` is 10 px at 1x, which renders as 15 px at 1.5x and 20 px at 2x; `BOTTOM_CORNER_RADIUS` is 0.
 
-Setting `WINDOW_CORNER_RADIUS` to 0 squares all four corners on the next build.
+The squared corners are not a separate code path. `corner_depth()` in `generate_borders.py` takes the radius as an argument, and a radius of zero describes a right angle: the frame turns on a pixel boundary, so that edge comes out hard rather than blended.
+
+Xfwm4 applies the frame shape to the client window, so the client area is clipped to the arc as well — the rounding is real, not a drawn illusion.
+
+Setting `BOTTOM_CORNER_RADIUS` above zero rounds the bottom corners, and setting both radii to 0 squares the whole window.
 
 ### Remove border padding
 

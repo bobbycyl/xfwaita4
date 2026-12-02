@@ -72,8 +72,8 @@ scale_px() {
 
 # Every variant runs its artwork through generate_hidpi.py, 1x included.
 # At 1x that script copies src/ through untouched except for the top corners,
-# which it redraws so they match the bottom corners generated below -- the
-# hand-drawn arc in the artwork is a pixel off the shared radius.
+# which it redraws so the arc is the same shape at every scale -- the
+# hand-drawn arc in the artwork is a pixel off TOP_CORNER_RADIUS.
 prepare_assets() {
     SRC_PATH="${ASSET_ROOT}/src${SUFFIX}"
     mkdir -p "${ASSET_ROOT}"

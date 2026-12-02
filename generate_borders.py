@@ -4,8 +4,8 @@ import sys
 
 from PIL import Image
 
-from geometry import (BORDER_WIDTH, CORNER_SPAN, EDGE_WIDTH,
-                      WINDOW_CORNER_RADIUS, at_scale)
+from geometry import (BORDER_WIDTH, BOTTOM_CORNER_RADIUS, CORNER_SPAN,
+                      EDGE_WIDTH, at_scale)
 
 DARK = 0
 LIGHT = 1
@@ -132,8 +132,11 @@ def generate_bottom(variant, mode, scale=1.0):
     return [[padding] for row in range(width - edge)] + [[border] for row in range(edge)]
 
 def corner_depth(x, y, span, radius):
-    """Distance from a point to the inside of a bottom-right rounded corner;
-    positive values are inside the shape. Continuous coordinates in 0..span."""
+    """Distance from a point to the inside of a bottom-right corner; positive
+    values are inside the shape. Continuous coordinates in 0..span.
+
+    A radius of zero describes a right angle, which is why the squared-corner
+    design needs no branch of its own."""
     if radius <= 0:
         return min(span - x, span - y)
     cx = cy = span - radius
@@ -142,20 +145,25 @@ def corner_depth(x, y, span, radius):
     return min(span - x, span - y)
 
 def generate_bottom_right(variant, mode, scale=1.0):
-    """Bottom-right corner: an L-shaped frame with a rounded outer corner.
+    """Bottom-right corner: an L-shaped frame, square by design.
 
-    The arc is rasterised with supersampling and the edge coverage is mixed
-    into RGB, because img2xpm.py turns every pixel below alpha 127 into
-    "None" and would otherwise leave a jagged stair-step. Mixing towards the
-    padding colour keeps the result in the same two-colour palette the top
-    corners use, instead of inventing a third shade along the arc.
+    The outer corner is drawn from BOTTOM_CORNER_RADIUS, which the Adwaita
+    look leaves at zero -- a window touches a dock or a screen edge far more
+    often than it floats, so only the top of the window is rounded. Raising
+    it rounds the bottom corners through the same rasteriser.
+
+    Edge coverage is mixed into RGB because img2xpm.py turns every pixel below
+    alpha 127 into "None", which would otherwise leave a jagged stair-step
+    along an arc. Mixing towards the padding colour keeps the result in the
+    same two-colour palette the top corners use, instead of inventing a third
+    shade along the arc.
     """
     width = border_width(variant, scale)
     span = corner_span(scale)
     border, padding = colors_for(variant, mode)
     edge = min(border_px(scale), span)
     pad = min(width, span)
-    radius = min(at_scale(WINDOW_CORNER_RADIUS, scale), span)
+    radius = min(at_scale(BOTTOM_CORNER_RADIUS, scale), span)
 
     samples = CORNER_SS * CORNER_SS
     pixels = []

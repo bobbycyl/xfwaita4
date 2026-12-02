@@ -6,7 +6,7 @@ button backgrounds and 8x8 glyphs -- with its anti-aliasing baked into RGB
 values. Resampling it only smears those edges, so at 1.5x and 2x each asset is
 redrawn from the metrics in geometry.py and rasterised with 8x supersampling.
 At 1x the design is reused as it is, apart from the top corners, which are
-redrawn to match the bottom corners generate_borders.py produces.
+redrawn so all three variants share one curvature.
 
 One constraint drives the colour handling: img2xpm.py maps every pixel
 with alpha < 127 to "None", so the XPM output cannot carry partial
@@ -26,7 +26,7 @@ import shutil
 from PIL import Image, ImageDraw
 
 from geometry import (BUTTON_RADIUS, EDGE_WIDTH, GLYPH_STROKE,
-                      WINDOW_CORNER_RADIUS, at_scale)
+                      TOP_CORNER_RADIUS, at_scale)
 
 SS = 8                 # supersampling factor for rebuilt shapes
 # Gradients are quantised to this many levels so img2xpm.py stays on its
@@ -127,7 +127,7 @@ def rebuild_corner(im, scale):
     edge = im.getpixel((im.width - 1, im.height // 2))
     top = im.getpixel((0, 0))
     bottom = im.getpixel((0, im.height - 1))
-    rr = at_scale(WINDOW_CORNER_RADIUS, scale)
+    rr = at_scale(TOP_CORNER_RADIUS, scale)
     # The ring and the bottom band follow the same scale as the frame in
     # generate_borders.py, so the frame stays an even width all the way round.
     inset = max(1, at_scale(EDGE_WIDTH, scale))
@@ -333,11 +333,11 @@ def main():
             match = ASSET_RE.match(name)
             kind = classify(match.group("rest"))[0] if match else None
             if kind == "corner":
-                # The one asset that has to agree with a tile this script
-                # never sees: the bottom corners drawn by generate_borders.py.
-                # Both read WINDOW_CORNER_RADIUS, but copying the 1x artwork
-                # would keep its hand-drawn arc and leave the window a pixel
-                # rounder on top than underneath.
+                # The only asset redrawn at 1x. Its arc has to come out the
+                # same shape as the 1.5x and 2x versions rendered below, and
+                # the arc in the 1x artwork sits a pixel off
+                # TOP_CORNER_RADIUS -- close enough to look right on its own,
+                # far enough to visibly change curvature between variants.
                 im = Image.open(os.path.join(args.src, name)).convert("RGBA")
                 rebuild_corner(im, scale).save(os.path.join(args.dest, name), "PNG")
             else:

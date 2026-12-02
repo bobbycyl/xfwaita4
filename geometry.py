@@ -2,18 +2,23 @@
 
 Every asset is rendered from these metrics: generate_borders.py draws the
 window frame and its two bottom corners, generate_hidpi.py draws the titlebar
-artwork and the two top corners at 1.5x and 2x. Both import from here, so no
-corner of a window can come out rounder than another.
+artwork and the two top corners. Both import from here.
 
 The numbers are whole pixels on purpose. 10 px at 1x becomes 15 at 1.5x and
 20 at 2x, so all three variants are the same shape. A radius with a
-fractional part has to be rounded at 1x and 1.5x, and two generators rounding
-the same fraction on their own is exactly how the four corners of a window
-start to disagree.
+fractional part has to be rounded at 1x and 1.5x, and whoever rounds it gets
+to decide which way the corner leans.
 """
 
-# Radius of all four corners of a window.
-WINDOW_CORNER_RADIUS = 10
+# Radius of the two top corners of a window.
+TOP_CORNER_RADIUS = 10
+
+# Radius of the two bottom corners. GTK3's Adwaita rounds the top of a window
+# and squares the bottom, because a window sits on a dock or a screen edge far
+# more often than it floats. Zero is what generate_borders.py draws from -- the
+# corner code takes the radius as an argument and a zero radius is a right
+# angle, so the squared corners are the same code path as the rounded ones.
+BOTTOM_CORNER_RADIUS = 0
 
 # Radius of the titlebar button backgrounds.
 BUTTON_RADIUS = 10
